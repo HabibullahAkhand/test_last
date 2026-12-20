@@ -1,0 +1,1056 @@
+==================================================
+QUESTION 1: Caesar Cipher
+==================================================
+QUESTION TEXT:
+Suppose you are given a line of text as a plaintext, find out the corresponding Caesar Cipher
+(i.e. character three to the right modulo 26). Then perform the reverse operation to get original
+plaintext.
+ 
+THEORY / ALGORITHM (short):
+1. Encryption: C = (P + 3) mod 26   (A=0, B=1, ... Z=25).
+2. Decryption: P = (C - 3) mod 26.
+3. Upper-case ar lower-case alada alada shift hoy; space, digit, punctuation change hoy na.
+4. Assumption: question e plaintext deya nai, tai default "Hello World, Caesar Cipher 123!" use kora hoyeche (input() diye onno text deya jay).
+ 
+PYTHON CODE:
+# Q1: Caesar cipher (shift 3 to the right, modulo 26)
+# Upper/lower case is kept; spaces, digits and punctuation stay unchanged.
+ 
+PLAINTEXT_DEFAULT = "Hello World, Caesar Cipher 123!"   # default if no input is given
+SHIFT = 3
+ 
+ 
+def ask(prompt, default):
+    """Read input(); fall back to the default if no input is available."""
+    try:
+        v = input(f"{prompt} [default: {default}]: ")
+        return v if v.strip() else default
+    except EOFError:
+        print(f"(no input available, using default: {default})")
+        return default
+ 
+ 
+def shift_text(text, k):
+    out = []
+    for ch in text:
+        if 'A' <= ch <= 'Z':
+            out.append(chr((ord(ch) - 65 + k) % 26 + 65))
+        elif 'a' <= ch <= 'z':
+            out.append(chr((ord(ch) - 97 + k) % 26 + 97))
+        else:
+            out.append(ch)          # non-letters unchanged
+    return ''.join(out)
+ 
+ 
+def encrypt(text):
+    return shift_text(text, SHIFT)      # C = (P + 3) mod 26
+ 
+ 
+def decrypt(text):
+    return shift_text(text, -SHIFT)     # P = (C - 3) mod 26
+ 
+ 
+if __name__ == "__main__":
+    plaintext = ask("Enter plaintext", PLAINTEXT_DEFAULT)
+    ciphertext = encrypt(plaintext)
+    recovered = decrypt(ciphertext)
+    print("Plaintext      :", plaintext)
+    print("Ciphertext     :", ciphertext)
+    print("Recovered text :", recovered)
+    assert recovered == plaintext
+    print("Decryption successful: original plaintext recovered")
+ 
+OUTPUT (from the real run):
+Enter plaintext [default: Hello World, Caesar Cipher 123!]: (no input available, using default: Hello World, Caesar Cipher 123!)
+Plaintext      : Hello World, Caesar Cipher 123!
+Ciphertext     : Khoor Zruog, Fdhvdu Flskhu 123!
+Recovered text : Hello World, Caesar Cipher 123!
+Decryption successful: original plaintext recovered
+ 
+EXPLANATION / VIVA NOTES:
+- Result: "Hello" -> "Khoor"; decrypt korle original text ferot ashe, assert pass.
+- Keno kaj kore: shift 3 right-er reverse holo shift 3 left, mod 26 er jonno cycle complete hoy.
+- Weakness: key space matro 25 ta, brute force e sohoje break hoy; letter frequency o same thake (frequency analysis).
+Viva:
+Q1. Caesar cipher e koyta meaningful key? -> 25 ta (shift 1 theke 25).
+Q2. Eta kon type cipher? -> Monoalphabetic substitution cipher.
+Q3. Kibhabe break kora jay? -> Brute force (shob 25 shift try) ba frequency analysis.
+ 
+ 
+==================================================
+QUESTION 2: Polygram Substitution Cipher (block size 3)
+==================================================
+QUESTION TEXT:
+Find out the Polygram Substitution Cipher of a given plaintext (Consider the block size of 3).
+Then perform the reverse operation to get original plaintext.
+ 
+THEORY / ALGORITHM (short):
+1. Plaintext ke uppercase letters-only banano hoy (space/punctuation remove - assumption).
+2. 3-letter block e vag kora hoy; last block e filler letter 'X' pad kora hoy.
+3. Key table: AAA..ZZZ (26^3 = 17576 block) er ekta fixed pseudo-random permutation (Fisher-Yates shuffle + own LCG, SEED = 2026).
+4. Encrypt: protita pura block table diye onno block e replace hoy (ENC[block]).
+5. Decrypt: exact inverse table (DEC = ENC er ulta) diye block ferot ana, tarpor padding remove.
+6. Assumption: plaintext deya nai, default "MEET ME AT THE LIBRARY TODAY" (23 letters, tai 1 ta X pad hoy).
+ 
+PYTHON CODE:
+# Q2: Polygram substitution cipher (block size 3)
+# Key table: a fixed pseudo-random permutation of all 26^3 = 17576 three-letter blocks
+# (AAA..ZZZ), built with Fisher-Yates shuffle driven by our own LCG with a fixed SEED.
+# Assumption: plaintext is converted to uppercase letters only (spaces/punctuation removed).
+# Last block is padded with the filler letter 'X'; the padding is removed after decryption.
+ 
+PLAINTEXT_DEFAULT = "MEET ME AT THE LIBRARY TODAY"   # 23 letters -> needs 1 filler letter
+BLOCK = 3
+FILLER = 'X'
+SEED = 2026
+N = 26 ** BLOCK
+ 
+ 
+def ask(prompt, default):
+    try:
+        v = input(f"{prompt} [default: {default}]: ")
+        return v if v.strip() else default
+    except EOFError:
+        print(f"(no input available, using default: {default})")
+        return default
+ 
+ 
+def block_to_int(b):
+    return (ord(b[0]) - 65) * 676 + (ord(b[1]) - 65) * 26 + (ord(b[2]) - 65)
+ 
+ 
+def int_to_block(v):
+    return chr(v // 676 + 65) + chr(v // 26 % 26 + 65) + chr(v % 26 + 65)
+ 
+ 
+def build_tables():
+    """Return (ENC, DEC) dictionaries: block -> block and the exact inverse."""
+    perm = list(range(N))
+    s = SEED
+    for i in range(N - 1, 0, -1):                      # Fisher-Yates shuffle
+        s = (1664525 * s + 1013904223) % (2 ** 32)     # LCG
+        j = (s >> 8) % (i + 1)
+        perm[i], perm[j] = perm[j], perm[i]
+    enc = {int_to_block(i): int_to_block(perm[i]) for i in range(N)}
+    dec = {v: k for k, v in enc.items()}               # exact inverse table
+    return enc, dec
+ 
+ 
+def normalize(text):
+    return ''.join(c for c in text.upper() if 'A' <= c <= 'Z')
+ 
+ 
+def encrypt(text, enc):
+    pad = (-len(text)) % BLOCK
+    padded = text + FILLER * pad
+    blocks = [padded[i:i + BLOCK] for i in range(0, len(padded), BLOCK)]
+    return blocks, [enc[b] for b in blocks], pad
+ 
+ 
+def decrypt(cblocks, dec, pad):
+    plain = ''.join(dec[b] for b in cblocks)
+    return plain[:len(plain) - pad] if pad else plain   # remove padding
+ 
+ 
+if __name__ == "__main__":
+    raw = ask("Enter plaintext", PLAINTEXT_DEFAULT)
+    plaintext = normalize(raw)
+    ENC, DEC = build_tables()
+    pblocks, cblocks, pad = encrypt(plaintext, ENC)
+    print("Original input     :", raw)
+    print("Normalized (A-Z)   :", plaintext)
+    print(f"Padding added      : {pad} filler letter(s) '{FILLER}'")
+    print("Block-by-block mapping (plain -> cipher):")
+    for p, c in zip(pblocks, cblocks):
+        print(f"  {p} -> {c}")
+    print("Inverse table (cipher -> plain) for these blocks:")
+    for p, c in zip(pblocks, cblocks):
+        print(f"  {c} -> {DEC[c]}")
+    print("Ciphertext         :", ''.join(cblocks))
+    recovered = decrypt(cblocks, DEC, pad)
+    print("Recovered plaintext:", recovered)
+    assert recovered == plaintext
+    print("Decryption successful: original plaintext recovered")
+ 
+OUTPUT (from the real run):
+Enter plaintext [default: MEET ME AT THE LIBRARY TODAY]: (no input available, using default: MEET ME AT THE LIBRARY TODAY)
+Original input     : MEET ME AT THE LIBRARY TODAY
+Normalized (A-Z)   : MEETMEATTHELIBRARYTODAY
+Padding added      : 1 filler letter(s) 'X'
+Block-by-block mapping (plain -> cipher):
+  MEE -> WNO
+  TME -> DEO
+  ATT -> BHH
+  HEL -> VOG
+  IBR -> KWS
+  ARY -> WAR
+  TOD -> XXE
+  AYX -> KIZ
+Inverse table (cipher -> plain) for these blocks:
+  WNO -> MEE
+  DEO -> TME
+  BHH -> ATT
+  VOG -> HEL
+  KWS -> IBR
+  WAR -> ARY
+  XXE -> TOD
+  KIZ -> AYX
+Ciphertext         : WNODEOBHHVOGKWSWARXXEKIZ
+Recovered plaintext: MEETMEATTHELIBRARYTODAY
+Decryption successful: original plaintext recovered
+ 
+EXPLANATION / VIVA NOTES:
+- Result: block-by-block mapping print kora hoyeche; decrypt e padding remove kore original letters ferot ashe.
+- Keno kaj kore: table ekta permutation (one-to-one), tai inverse table ache; same table duto pokkho jane.
+- Weakness: same block sob jaygay same ciphertext dey, tai block frequency analysis possible; table (17576 entry) key hishebe boro.
+Viva:
+Q1. Polygram substitution ki? -> Ek sathe kotogulo letter (block) ke ekta unit dhore substitute kora.
+Q2. Monoalphabetic er cheye better keno? -> Single letter frequency lukay, key space onek boro.
+Q3. Padding keno lage? -> Last block 3 letter na hole full block banate, decrypt e remove kora hoy.
+ 
+ 
+==================================================
+QUESTION 3: Transposition Cipher (Columnar)
+==================================================
+QUESTION TEXT:
+Consider the plaintext “DEPARTMENT OF COMPUTER SCIENCE AND TECHNOLY
+UNIVERSITY OF RAJSHAHI BANGLADESH”, find out the corresponding Transposition Cipher
+(Take width as input). Then perform the reverse operation to get original plaintext.
+ 
+THEORY / ALGORITHM (short):
+1. Width input() diye nao (default 7).
+2. Plaintext ke row by row matrix e lekho; last row te filler '#' pad koro (jodi lage).
+3. Matrix column by column (column 0 theke last) porle ciphertext paoa jay.
+4. Decrypt: ciphertext ke column-length onujayi vag kore matrix rebuild, tarpor row by row pora, filler remove.
+5. Assumption: space gulo KEEP kora hoyeche (normal character hishebe), tai exact plaintext ferot ashe. Matrix print e space ke '_' dekhano hoyeche (shudhu display).
+ 
+PYTHON CODE:
+# Q3: Columnar transposition cipher (width taken as input)
+# Assumption: spaces are KEPT as ordinary characters (so the exact plaintext is recovered).
+# Filler for the last row is '#' (it does not occur in the plaintext).
+# In the printed matrix a space is shown as '_' (display only).
+ 
+PLAINTEXT = "DEPARTMENT OF COMPUTER SCIENCE AND TECHNOLY UNIVERSITY OF RAJSHAHI BANGLADESH"
+DEFAULT_WIDTH = 7
+FILLER = '#'
+ 
+ 
+def ask_int(prompt, default):
+    try:
+        v = input(f"{prompt} [default: {default}]: ").strip()
+        return int(v) if v else default
+    except EOFError:
+        print(f"(no input available, using default: {default})")
+        return default
+    except ValueError:
+        print(f"(invalid number, using default: {default})")
+        return default
+ 
+ 
+def show_matrix(rows):
+    for r in rows:
+        print("  " + " ".join(r.replace(' ', '_')))
+ 
+ 
+def encrypt(text, width):
+    pad = (-len(text)) % width
+    padded = text + FILLER * pad
+    rows = [padded[i:i + width] for i in range(0, len(padded), width)]
+    print(f"Matrix ({len(rows)} rows x {width} cols, filler '{FILLER}' x {pad}):")
+    show_matrix(rows)
+    # read column by column
+    return ''.join(''.join(r[c] for r in rows) for c in range(width))
+ 
+ 
+def decrypt(ct, width, orig_len):
+    nrows = len(ct) // width
+    cols = [ct[c * nrows:(c + 1) * nrows] for c in range(width)]   # rebuild columns
+    padded = ''.join(cols[c][r] for r in range(nrows) for c in range(width))  # row by row
+    return padded[:orig_len]                                       # remove padding
+ 
+ 
+if __name__ == "__main__":
+    width = ask_int("Enter width", DEFAULT_WIDTH)
+    if width < 2:
+        width = DEFAULT_WIDTH
+    print("Plaintext:", PLAINTEXT, f"(length {len(PLAINTEXT)})")
+    ct = encrypt(PLAINTEXT, width)
+    print("Ciphertext:", repr(ct))
+    rec = decrypt(ct, width, len(PLAINTEXT))
+    print("Recovered :", rec)
+    assert rec == PLAINTEXT
+    print("Decryption successful: original plaintext recovered")
+ 
+OUTPUT (from the real run):
+Enter width [default: 7]: (no input available, using default: 7)
+Plaintext: DEPARTMENT OF COMPUTER SCIENCE AND TECHNOLY UNIVERSITY OF RAJSHAHI BANGLADESH (length 77)
+Matrix (11 rows x 7 cols, filler '#' x 0):
+  D E P A R T M
+  E N T _ O F _
+  C O M P U T E
+  R _ S C I E N
+  C E _ A N D _
+  T E C H N O L
+  Y _ U N I V E
+  R S I T Y _ O
+  F _ R A J S H
+  A H I _ B A N
+  G L A D E S H
+Ciphertext: 'DECRCTYRFAGENO EE S HLPTMS CUIRIAA PCAHNTA DROUINNIYJBETFTEDOV SASM EN LEOHNH'
+Recovered : DEPARTMENT OF COMPUTER SCIENCE AND TECHNOLY UNIVERSITY OF RAJSHAHI BANGLADESH
+Decryption successful: original plaintext recovered
+ 
+EXPLANATION / VIVA NOTES:
+- Result: matrix print hoyeche, ciphertext e letter gulo same, shudhu position bodlano; decrypt e original ferot ashe.
+- Keno kaj kore: encryption ekta permutation of positions; width jana thakle ulta permutation kora jay.
+- Weakness: letter frequency plaintext er moto-i thake; small width guess kore anagram/trial diye break kora jay.
+Viva:
+Q1. Transposition ar substitution er difference? -> Transposition e position bodlay, substitution e letter bodlay.
+Q2. Ei cipher er key ki? -> Matrix er width (column count).
+Q3. Padding keno? -> Last row complete korte; decrypt e remove kora hoy.
+ 
+ 
+==================================================
+QUESTION 4: Double Transposition Cipher
+==================================================
+QUESTION TEXT:
+Find out corresponding double Transposition Cipher of the above plaintext. Then perform the
+reverse operation to get original plaintext.
+ 
+THEORY / ALGORITHM (short):
+1. Same plaintext as Q3. Duto width input() diye nao (default 7 ar 5).
+2. Stage 1: plaintext ke width1 matrix e lekho, column by column pore ciphertext c1 banao (matrix print).
+3. Stage 2: c1 ke abar width2 matrix e lekho, column by column pore final ciphertext c2 banao (matrix print).
+4. Decrypt: ulta order e - age stage 2 reverse, tarpor stage 1 reverse; intermediate matrix print.
+5. Assumption: space KEEP kora hoyeche; filler '#'; protita stage er filler oi stage er pore remove hoy (length jana thake). Display e space = '_'.
+ 
+PYTHON CODE:
+# Q4: Double columnar transposition (two widths taken as input)
+# Same plaintext as Q3. Spaces are KEPT as characters; filler is '#'.
+# In printed matrices a space is shown as '_' (display only).
+ 
+PLAINTEXT = "DEPARTMENT OF COMPUTER SCIENCE AND TECHNOLY UNIVERSITY OF RAJSHAHI BANGLADESH"
+DEFAULT_WIDTH1 = 7
+DEFAULT_WIDTH2 = 5
+FILLER = '#'
+ 
+ 
+def ask_int(prompt, default):
+    try:
+        v = input(f"{prompt} [default: {default}]: ").strip()
+        return int(v) if v else default
+    except EOFError:
+        print(f"(no input available, using default: {default})")
+        return default
+    except ValueError:
+        print(f"(invalid number, using default: {default})")
+        return default
+ 
+ 
+def show_matrix(rows):
+    for r in rows:
+        print("  " + " ".join(r.replace(' ', '_')))
+ 
+ 
+def enc_stage(text, width, label):
+    pad = (-len(text)) % width
+    padded = text + FILLER * pad
+    rows = [padded[i:i + width] for i in range(0, len(padded), width)]
+    print(f"{label} matrix ({len(rows)} rows x {width} cols, filler x {pad}):")
+    show_matrix(rows)
+    return ''.join(''.join(r[c] for r in rows) for c in range(width))
+ 
+ 
+def dec_stage(ct, width, orig_len, label):
+    nrows = len(ct) // width
+    cols = [ct[c * nrows:(c + 1) * nrows] for c in range(width)]
+    rows = [''.join(cols[c][r] for c in range(width)) for r in range(nrows)]
+    print(f"{label} rebuilt matrix ({nrows} rows x {width} cols):")
+    show_matrix(rows)
+    return ''.join(rows)[:orig_len]          # remove filler of this stage
+ 
+ 
+if __name__ == "__main__":
+    w1 = ask_int("Enter width for stage 1", DEFAULT_WIDTH1)
+    w2 = ask_int("Enter width for stage 2", DEFAULT_WIDTH2)
+    if w1 < 2:
+        w1 = DEFAULT_WIDTH1
+    if w2 < 2:
+        w2 = DEFAULT_WIDTH2
+    print("Plaintext:", PLAINTEXT, f"(length {len(PLAINTEXT)})")
+    c1 = enc_stage(PLAINTEXT, w1, "Stage 1")
+    print("After stage 1:", repr(c1))
+    c2 = enc_stage(c1, w2, "Stage 2")
+    print("Final ciphertext:", repr(c2))
+    # decryption = reverse order (stage 2 first, then stage 1)
+    r1 = dec_stage(c2, w2, len(c1), "Decrypt stage 2")
+    print("After undoing stage 2:", repr(r1))
+    rec = dec_stage(r1, w1, len(PLAINTEXT), "Decrypt stage 1")
+    print("Recovered :", rec)
+    assert rec == PLAINTEXT
+    print("Decryption successful: original plaintext recovered")
+ 
+OUTPUT (from the real run):
+Enter width for stage 1 [default: 7]: (no input available, using default: 7)
+Enter width for stage 2 [default: 5]: (no input available, using default: 5)
+Plaintext: DEPARTMENT OF COMPUTER SCIENCE AND TECHNOLY UNIVERSITY OF RAJSHAHI BANGLADESH (length 77)
+Stage 1 matrix (11 rows x 7 cols, filler x 0):
+  D E P A R T M
+  E N T _ O F _
+  C O M P U T E
+  R _ S C I E N
+  C E _ A N D _
+  T E C H N O L
+  Y _ U N I V E
+  R S I T Y _ O
+  F _ R A J S H
+  A H I _ B A N
+  G L A D E S H
+After stage 1: 'DECRCTYRFAGENO EE S HLPTMS CUIRIAA PCAHNTA DROUINNIYJBETFTEDOV SASM EN LEOHNH'
+Stage 2 matrix (16 rows x 5 cols, filler x 3):
+  D E C R C
+  T Y R F A
+  G E N O _
+  E E _ S _
+  H L P T M
+  S _ C U I
+  R I A A _
+  P C A H N
+  T A _ D R
+  O U I N N
+  I Y J B E
+  T F T E D
+  O V _ S A
+  S M _ E N
+  _ L E O H
+  N H # # #
+Final ciphertext: 'DTGEHSRPTOITOS NEYEEL ICAUYFVMLHCRN PCAA IJT  E#RFOSTUAHDNBESEO#CA  MI NRNEDANH#'
+Decrypt stage 2 rebuilt matrix (16 rows x 5 cols):
+  D E C R C
+  T Y R F A
+  G E N O _
+  E E _ S _
+  H L P T M
+  S _ C U I
+  R I A A _
+  P C A H N
+  T A _ D R
+  O U I N N
+  I Y J B E
+  T F T E D
+  O V _ S A
+  S M _ E N
+  _ L E O H
+  N H # # #
+After undoing stage 2: 'DECRCTYRFAGENO EE S HLPTMS CUIRIAA PCAHNTA DROUINNIYJBETFTEDOV SASM EN LEOHNH'
+Decrypt stage 1 rebuilt matrix (11 rows x 7 cols):
+  D E P A R T M
+  E N T _ O F _
+  C O M P U T E
+  R _ S C I E N
+  C E _ A N D _
+  T E C H N O L
+  Y _ U N I V E
+  R S I T Y _ O
+  F _ R A J S H
+  A H I _ B A N
+  G L A D E S H
+Recovered : DEPARTMENT OF COMPUTER SCIENCE AND TECHNOLY UNIVERSITY OF RAJSHAHI BANGLADESH
+Decryption successful: original plaintext recovered
+ 
+EXPLANATION / VIVA NOTES:
+- Result: duto stage er matrix print hoyeche; stage 2 e filler '#' lagse; ulta order e decrypt kore original ferot ashe.
+- Keno kaj kore: duto permutation compose kora hoyeche, protita reverse korle original ashe (opposite order e).
+- Weakness: ekhono shudhu permutation, letter frequency same; tobe single transposition er cheye boro key space tai break kora kothin.
+Viva:
+Q1. Double transposition keno better? -> Duto width (key) lage, pattern bhangte kothin.
+Q2. Decrypt order ki? -> Ulta order: stage 2 age, tarpor stage 1.
+Q3. Eta ki letter frequency lukay? -> Na, frequency same thake.
+ 
+ 
+==================================================
+QUESTION 5: One-Time Pad (OTP)
+==================================================
+QUESTION TEXT:
+You are supplied a file of large nonrepeating set of truly random key letter. Your job is to
+encrypt the plaintext using ONE TIME PAD technique. Then perform the reverse operation to
+get original plaintext.
+ 
+THEORY / ALGORITHM (short):
+1. Encrypt: C = (P + K) mod 26; Decrypt: P = (C - K) mod 26 (A=0..Z=25).
+2. Key letters KEY_FILE (otp_key.txt) theke pora hoy. File na thakle secrets module diye 2000 random letters generate kore file banano hoy (ei run e tai-i hoyeche).
+3. Check: key portion plaintext er theke choto hole error. Key er ekta ongsho ekbar-i use hoy: otp_key.txt.used file e koto letter use hoyeche ta save thake, porer encryption oi pore theke shuru.
+4. Assumption: plaintext deya nai, tai Q3 er dept plaintext (space remove kore, A-Z) use kora hoyeche.
+ 
+PYTHON CODE:
+# Q5: One-time pad (letters, modular addition mod 26)
+# KEY_FILE holds the key letters (A-Z). If it does not exist, a random key file
+# (KEY_LENGTH letters) is generated with the secrets module.
+# Key reuse protection: a counter file (KEY_FILE + ".used") records how many key letters
+# were already consumed; each new encryption starts after them (never reuses a portion).
+# Assumption: plaintext is converted to uppercase letters only (spaces removed).
+import os
+import secrets
+ 
+KEY_FILE = "otp_key.txt"
+KEY_LENGTH = 2000
+PLAINTEXT_DEFAULT = "DEPARTMENT OF COMPUTER SCIENCE AND TECHNOLY UNIVERSITY OF RAJSHAHI BANGLADESH"
+ 
+ 
+def ask(prompt, default):
+    try:
+        v = input(f"{prompt} [default: {default}]: ")
+        return v if v.strip() else default
+    except EOFError:
+        print(f"(no input available, using default: {default})")
+        return default
+ 
+ 
+def load_key():
+    if not os.path.exists(KEY_FILE):
+        key = ''.join(chr(65 + secrets.randbelow(26)) for _ in range(KEY_LENGTH))
+        with open(KEY_FILE, "w") as f:
+            f.write(key)
+        print(f"Key file '{KEY_FILE}' not found -> generated {KEY_LENGTH} random letters with secrets.")
+    with open(KEY_FILE) as f:
+        return ''.join(c for c in f.read().upper() if 'A' <= c <= 'Z')
+ 
+ 
+def get_used():
+    try:
+        with open(KEY_FILE + ".used") as f:
+            return int(f.read().strip())
+    except (FileNotFoundError, ValueError):
+        return 0
+ 
+ 
+def encrypt(plain, key):
+    return ''.join(chr((ord(p) - 65 + ord(k) - 65) % 26 + 65) for p, k in zip(plain, key))
+ 
+ 
+def decrypt(cipher, key):
+    return ''.join(chr((ord(c) - ord(k)) % 26 + 65) for c, k in zip(cipher, key))
+ 
+ 
+if __name__ == "__main__":
+    raw = ask("Enter plaintext", PLAINTEXT_DEFAULT)
+    plaintext = ''.join(c for c in raw.upper() if 'A' <= c <= 'Z')
+    key = load_key()
+    start = get_used()
+    n = len(plaintext)
+    if len(key) - start < n:
+        raise SystemExit(f"Key too short: need {n} unused letters, only {len(key) - start} left.")
+    portion = key[start:start + n]                 # fresh, never-used part of the key
+    with open(KEY_FILE + ".used", "w") as f:       # mark as used -> no reuse later
+        f.write(str(start + n))
+    print("Plaintext (A-Z)    :", plaintext)
+    print(f"Key portion used   : {portion}  (letters {start} to {start + n - 1} of the key file)")
+    cipher = encrypt(plaintext, portion)
+    print("Ciphertext         :", cipher)
+    recovered = decrypt(cipher, portion)
+    print("Recovered plaintext:", recovered)
+    assert recovered == plaintext
+    print("Decryption successful: original plaintext recovered")
+ 
+OUTPUT (from the real run):
+Enter plaintext [default: DEPARTMENT OF COMPUTER SCIENCE AND TECHNOLY UNIVERSITY OF RAJSHAHI BANGLADESH]: (no input available, using default: DEPARTMENT OF COMPUTER SCIENCE AND TECHNOLY UNIVERSITY OF RAJSHAHI BANGLADESH)
+Key file 'otp_key.txt' not found -> generated 2000 random letters with secrets.
+Plaintext (A-Z)    : DEPARTMENTOFCOMPUTERSCIENCEANDTECHNOLYUNIVERSITYOFRAJSHAHIBANGLADESH
+Key portion used   : JVUBLXJORCYQJQQQAQCTDBZBJEFDEHQLYQCZXGOMYTPDGHWFKOVLJVRIOIYLVBJEWWIY  (letters 0 to 67 of the key file)
+Ciphertext         : MZJBCQVSEVMVLECFUJGKVDHFWGJDRKJPAXPNIEIZGOTUYPPDYTMLSNYIVQZLIHUEZAAF
+Recovered plaintext: DEPARTMENTOFCOMPUTERSCIENCEANDTECHNOLYUNIVERSITYOFRAJSHAHIBANGLADESH
+Decryption successful: original plaintext recovered
+ 
+EXPLANATION / VIVA NOTES:
+- Result: key portion, ciphertext ar recovered plaintext print hoyeche; assert pass.
+- Keno kaj kore: key truly random, plaintext er soman, ar ekbar-i use hoy - ciphertext theke kono information bero hoy na (perfect secrecy).
+- Weakness: key reuse korle C1 - C2 = P1 - P2 hoye jay, tai break kora jay; ar key distribution/storage boro problem.
+Viva:
+Q1. OTP keno unbreakable? -> Key random, plaintext length er, ar ekbar use; perfect secrecy (Shannon).
+Q2. Key reuse korle ki hoy? -> Two-time pad, duto ciphertext xor/subtract kore plaintext-er relation pawa jay.
+Q3. Practical problem ki? -> Boro random key banano, share ar secure rakha kothin.
+ 
+ 
+==================================================
+QUESTION 6: MD5 Hash Function
+==================================================
+QUESTION TEXT:
+Write a program to implement MD5 one way hash function.
+ 
+THEORY / ALGORITHM (short):
+1. Padding: message er pore 0x80, tarpor zero jotokkhon na length = 56 mod 64 hoy.
+2. Last 8 byte e original length (bit e) 64-bit little-endian append kora hoy.
+3. Initial state: A=0x67452301, B=0xEFCDAB89, C=0x98BADCFE, D=0x10325476.
+4. Protita 512-bit block 16 ta 32-bit little-endian word (X) e vag; 64 step 4 round e (16 step kore), function F/G/H/I.
+5. Step: F = F + A + K[i] + X[g]; rotate left S[i]; B = B + rotated; A,D,C,B rotate kore.  K[i] = floor(2^32 * abs(sin(i+1))), S[i] = per-round shift amounts.
+6. Protita block er pore A,B,C,D ke state e add; final digest = A,B,C,D little-endian join (128-bit).
+7. Test: hashlib.md5 er shathe milano (shudhu test e hashlib use).
+ 
+PYTHON CODE:
+# Q6: MD5 implemented from scratch (hashlib is used ONLY inside the test)
+import math
+import hashlib
+ 
+M32 = 0xFFFFFFFF
+ 
+# per-round shift amounts (4 rounds x 16 steps)
+S = [7, 12, 17, 22] * 4 + [5, 9, 14, 20] * 4 + [4, 11, 16, 23] * 4 + [6, 10, 15, 21] * 4
+# sine-derived constants: K[i] = floor(2^32 * abs(sin(i + 1)))
+K = [int(abs(math.sin(i + 1)) * 2 ** 32) & M32 for i in range(64)]
+ 
+ 
+def rotl(x, c):
+    return ((x << c) | (x >> (32 - c))) & M32
+ 
+ 
+def md5(message: bytes) -> str:
+    # initial state words A, B, C, D
+    a0, b0, c0, d0 = 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476
+    bit_len = (len(message) * 8) & 0xFFFFFFFFFFFFFFFF
+    msg = bytearray(message)
+    msg.append(0x80)                         # padding: a single 1 bit
+    while len(msg) % 64 != 56:               # then zeros up to 56 mod 64
+        msg.append(0)
+    msg += bit_len.to_bytes(8, 'little')     # 64-bit length, little-endian
+ 
+    for off in range(0, len(msg), 64):
+        # sixteen 32-bit little-endian words
+        X = [int.from_bytes(msg[off + 4 * i: off + 4 * i + 4], 'little') for i in range(16)]
+        A, B, C, D = a0, b0, c0, d0
+        for i in range(64):
+            if i < 16:
+                F = (B & C) | (~B & D)
+                g = i
+            elif i < 32:
+                F = (D & B) | (~D & C)
+                g = (5 * i + 1) % 16
+            elif i < 48:
+                F = B ^ C ^ D
+                g = (3 * i + 5) % 16
+            else:
+                F = C ^ (B | ~D)
+                g = (7 * i) % 16
+            F = (F + A + K[i] + X[g]) & M32
+            A, D, C = D, C, B
+            B = (B + rotl(F, S[i])) & M32
+        a0 = (a0 + A) & M32
+        b0 = (b0 + B) & M32
+        c0 = (c0 + C) & M32
+        d0 = (d0 + D) & M32
+    # output little-endian A || B || C || D
+    return b''.join(v.to_bytes(4, 'little') for v in (a0, b0, c0, d0)).hex()
+ 
+ 
+if __name__ == "__main__":
+    tests = [
+        ("empty string", b""),
+        ("abc", b"abc"),
+        ("message digest", b"message digest"),
+        ("long string (>64 bytes)", b"The quick brown fox jumps over the lazy dog. " * 4),
+        ("my own text", b"CSE-4232 Cryptography and Network Security Lab, University of Rajshahi"),
+    ]
+    all_ok = True
+    for name, data in tests:
+        mine = md5(data)
+        ref = hashlib.md5(data).hexdigest()      # reference, test only
+        ok = mine == ref
+        all_ok &= ok
+        print(f"Input     : {name} ({len(data)} bytes)")
+        print(f"My MD5    : {mine}")
+        print(f"hashlib   : {ref}")
+        print("Result    :", "PASS" if ok else "FAIL")
+        print()
+    assert all_ok
+    print("All MD5 tests passed")
+ 
+OUTPUT (from the real run):
+Input     : empty string (0 bytes)
+My MD5    : d41d8cd98f00b204e9800998ecf8427e
+hashlib   : d41d8cd98f00b204e9800998ecf8427e
+Result    : PASS
+ 
+Input     : abc (3 bytes)
+My MD5    : 900150983cd24fb0d6963f7d28e17f72
+hashlib   : 900150983cd24fb0d6963f7d28e17f72
+Result    : PASS
+ 
+Input     : message digest (14 bytes)
+My MD5    : f96b697d7cb7938d525a2f31aaf161d0
+hashlib   : f96b697d7cb7938d525a2f31aaf161d0
+Result    : PASS
+ 
+Input     : long string (>64 bytes) (180 bytes)
+My MD5    : 7130e2bcd04a691a82fc3d2543854c96
+hashlib   : 7130e2bcd04a691a82fc3d2543854c96
+Result    : PASS
+ 
+Input     : my own text (70 bytes)
+My MD5    : b1415d361a1e0f6a8166a1decb24d9d9
+hashlib   : b1415d361a1e0f6a8166a1decb24d9d9
+Result    : PASS
+ 
+All MD5 tests passed
+ 
+EXPLANATION / VIVA NOTES:
+- Result: 5 ta input (empty, "abc", "message digest", long string, own text) shobgulo te PASS.
+- Keno kaj kore: same padding + same constants + same round function hole hashlib er moto exact digest ashe.
+- Weakness: MD5 broken - collision attack practical (2004 theke), tai digital signature/security e use kora uchit na; SHA-256 use korte hoy.
+Viva:
+Q1. MD5 digest size koto? -> 128 bit (32 hex character).
+Q2. Block size koto? -> 512 bit.
+Q3. MD5 keno insecure? -> Collision khuje pawa jay onek sohoje.
+ 
+ 
+==================================================
+QUESTION 7: Secure Hash Algorithm (SHA-1 and SHA-256)
+==================================================
+QUESTION TEXT:
+Write a program to implement Secured Hash Algorithm (SHA) one way hash function.
+ 
+THEORY / ALGORITHM (short):
+1. Question e shudhu "SHA" ache, tai SHA-1 ar SHA-256 duto-i from scratch implement kora hoyeche.
+2. Padding: 0x80, zeros (length = 56 mod 64 porjonto), tarpor 64-bit BIG-endian bit length.
+3. SHA-1: 5 ta word state (160-bit); 16 word theke 80 word schedule: w[i] = ROTL1(w[i-3]^w[i-8]^w[i-14]^w[i-16]); 80 step, 4 ta function/constant (Ch, Parity, Maj, Parity).
+4. SHA-256: 8 ta word state (256-bit); schedule 64 word (sigma0, sigma1 diye); 64 step e Ch, Maj, Sigma0, Sigma1 diye update.
+5. SHA-256 constants math theke derive kora: H = sqrt of first 8 primes er fraction er prothom 32 bit; K = cube root of first 64 primes er fraction er prothom 32 bit.
+6. Test: hashlib.sha1 / hashlib.sha256 er shathe milano (shudhu test e).
+ 
+PYTHON CODE:
+# Q7: SHA-1 and SHA-256 implemented from scratch (question says just "SHA" -> both)
+# hashlib is used ONLY inside the test.
+# SHA-256 constants are derived from math (not typed in):
+#   H0..H7 = first 32 bits of fractional parts of square roots of first 8 primes
+#   K0..K63 = first 32 bits of fractional parts of cube roots of first 64 primes
+import hashlib
+from math import isqrt
+ 
+M32 = 0xFFFFFFFF
+ 
+ 
+def rotl(x, n):
+    return ((x << n) | (x >> (32 - n))) & M32
+ 
+ 
+def rotr(x, n):
+    return ((x >> n) | (x << (32 - n))) & M32
+ 
+ 
+def pad_message(message: bytes) -> bytes:
+    """Append 0x80, zeros up to 56 mod 64, then 64-bit BIG-endian bit length."""
+    bit_len = (len(message) * 8) & 0xFFFFFFFFFFFFFFFF
+    msg = bytearray(message)
+    msg.append(0x80)
+    while len(msg) % 64 != 56:
+        msg.append(0)
+    msg += bit_len.to_bytes(8, 'big')
+    return bytes(msg)
+ 
+ 
+# ---------------- SHA-1 ----------------
+def sha1(message: bytes) -> str:
+    h = [0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0]
+    msg = pad_message(message)
+    for off in range(0, len(msg), 64):
+        w = [int.from_bytes(msg[off + 4 * i: off + 4 * i + 4], 'big') for i in range(16)]
+        for i in range(16, 80):                              # message schedule
+            w.append(rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1))
+        a, b, c, d, e = h
+        for i in range(80):
+            if i < 20:
+                f = (b & c) | (~b & d); k = 0x5A827999
+            elif i < 40:
+                f = b ^ c ^ d; k = 0x6ED9EBA1
+            elif i < 60:
+                f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC
+            else:
+                f = b ^ c ^ d; k = 0xCA62C1D6
+            temp = (rotl(a, 5) + f + e + k + w[i]) & M32
+            e, d, c, b, a = d, c, rotl(b, 30), a, temp
+        h = [(x + y) & M32 for x, y in zip(h, [a, b, c, d, e])]
+    return ''.join(f"{x:08x}" for x in h)
+ 
+ 
+# ---------------- SHA-256 ----------------
+def first_primes(n):
+    ps, c = [], 2
+    while len(ps) < n:
+        if all(c % p for p in ps):
+            ps.append(c)
+        c += 1
+    return ps
+ 
+ 
+def icbrt(n):
+    """Integer cube root (floor) by binary search."""
+    lo, hi = 0, 1 << ((n.bit_length() // 3) + 2)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if mid ** 3 <= n:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
+ 
+ 
+PRIMES = first_primes(64)
+H256 = [isqrt(p << 64) & M32 for p in PRIMES[:8]]      # sqrt(p)*2^32, keep fraction bits
+K256 = [icbrt(p << 96) & M32 for p in PRIMES]          # cbrt(p)*2^32, keep fraction bits
+ 
+ 
+def sha256(message: bytes) -> str:
+    h = H256[:]
+    msg = pad_message(message)
+    for off in range(0, len(msg), 64):
+        w = [int.from_bytes(msg[off + 4 * i: off + 4 * i + 4], 'big') for i in range(16)]
+        for i in range(16, 64):                              # message schedule
+            s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3)
+            s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10)
+            w.append((w[i - 16] + s0 + w[i - 7] + s1) & M32)
+        a, b, c, d, e, f, g, hh = h
+        for i in range(64):
+            S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
+            ch = (e & f) ^ (~e & g)
+            t1 = (hh + S1 + ch + K256[i] + w[i]) & M32
+            S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)
+            maj = (a & b) ^ (a & c) ^ (b & c)
+            t2 = (S0 + maj) & M32
+            hh, g, f, e, d, c, b, a = g, f, e, (d + t1) & M32, c, b, a, (t1 + t2) & M32
+        h = [(x + y) & M32 for x, y in zip(h, [a, b, c, d, e, f, g, hh])]
+    return ''.join(f"{x:08x}" for x in h)
+ 
+ 
+if __name__ == "__main__":
+    tests = [
+        ("empty string", b""),
+        ("abc", b"abc"),
+        ("message digest", b"message digest"),
+        ("long string (>64 bytes)", b"The quick brown fox jumps over the lazy dog. " * 4),
+        ("my own text", b"CSE-4232 Cryptography and Network Security Lab, University of Rajshahi"),
+    ]
+    all_ok = True
+    for name, data in tests:
+        print(f"Input: {name} ({len(data)} bytes)")
+        for label, mine_fn, ref_fn in (("SHA-1  ", sha1, hashlib.sha1),
+                                       ("SHA-256", sha256, hashlib.sha256)):
+            mine = mine_fn(data)
+            ref = ref_fn(data).hexdigest()           # reference, test only
+            ok = mine == ref
+            all_ok &= ok
+            print(f"  My {label}: {mine}")
+            print(f"  hashlib {label}: {ref}")
+            print(f"  Result {label}: {'PASS' if ok else 'FAIL'}")
+        print()
+    assert all_ok
+    print("All SHA tests passed")
+ 
+OUTPUT (from the real run):
+Input: empty string (0 bytes)
+  My SHA-1  : da39a3ee5e6b4b0d3255bfef95601890afd80709
+  hashlib SHA-1  : da39a3ee5e6b4b0d3255bfef95601890afd80709
+  Result SHA-1  : PASS
+  My SHA-256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  hashlib SHA-256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+  Result SHA-256: PASS
+ 
+Input: abc (3 bytes)
+  My SHA-1  : a9993e364706816aba3e25717850c26c9cd0d89d
+  hashlib SHA-1  : a9993e364706816aba3e25717850c26c9cd0d89d
+  Result SHA-1  : PASS
+  My SHA-256: ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+  hashlib SHA-256: ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+  Result SHA-256: PASS
+ 
+Input: message digest (14 bytes)
+  My SHA-1  : c12252ceda8be8994d5fa0290a47231c1d16aae3
+  hashlib SHA-1  : c12252ceda8be8994d5fa0290a47231c1d16aae3
+  Result SHA-1  : PASS
+  My SHA-256: f7846f55cf23e14eebeab5b4e1550cad5b509e3348fbc4efa3a1413d393cb650
+  hashlib SHA-256: f7846f55cf23e14eebeab5b4e1550cad5b509e3348fbc4efa3a1413d393cb650
+  Result SHA-256: PASS
+ 
+Input: long string (>64 bytes) (180 bytes)
+  My SHA-1  : b0facf183e8bb33e3035fb434fdc6700d22e9d81
+  hashlib SHA-1  : b0facf183e8bb33e3035fb434fdc6700d22e9d81
+  Result SHA-1  : PASS
+  My SHA-256: d3080192cb03a076286e7b1fea0bd4bea7789c912acec5df2383fa80ad458781
+  hashlib SHA-256: d3080192cb03a076286e7b1fea0bd4bea7789c912acec5df2383fa80ad458781
+  Result SHA-256: PASS
+ 
+Input: my own text (70 bytes)
+  My SHA-1  : 5e29198accbd711e2ab9c1a0a72e0aa5b5bae9a8
+  hashlib SHA-1  : 5e29198accbd711e2ab9c1a0a72e0aa5b5bae9a8
+  Result SHA-1  : PASS
+  My SHA-256: d66706cf7514bc64f77c228f0f9a93fac39e52f2d970379d2224d9ffc4275817
+  hashlib SHA-256: d66706cf7514bc64f77c228f0f9a93fac39e52f2d970379d2224d9ffc4275817
+  Result SHA-256: PASS
+ 
+All SHA tests passed
+ 
+EXPLANATION / VIVA NOTES:
+- Result: 5 ta input e SHA-1 ar SHA-256 duto-i PASS.
+- Keno kaj kore: padding, schedule, round function ar constant exact standard onujayi.
+- Weakness: SHA-1 e collision paoa geche (2017), tai deprecated; SHA-256 ekhono secure hishebe dhora hoy.
+Viva:
+Q1. SHA-1 ar SHA-256 er digest size? -> 160 bit ar 256 bit.
+Q2. SHA-256 MD5 er theke better keno? -> Boro digest, shokto design; MD5 te collision sohoje paoa jay.
+Q3. Hash ke keno one-way bole? -> Digest theke original message ber kora infeasible.
+ 
+ 
+==================================================
+QUESTION 8: RSA Encryption and Decryption
+==================================================
+QUESTION TEXT:
+Encrypt the plaintext message using RSA algorithm. Then perform the reverse operation to
+get original plaintext.
+ 
+THEORY / ALGORITHM (short):
+1. Duto prime p, q Miller-Rabin test diye generate (teaching purpose e 16-bit prime, tai number choto).
+2. n = p*q;  phi(n) = (p-1)(q-1).
+3. e choose: gcd(e, phi) = 1 (65537 theke shuru, dorkar hole barano).
+4. d = e^-1 mod phi, Extended Euclidean algorithm diye. Public key (e, n), private key (d, n).
+5. Encrypt: C = M^e mod n; Decrypt: M = C^d mod n; fast modular exponentiation (square and multiply).
+6. Message character by character (M = ord(char), n er cheye choto). Assumption: plaintext deya nai, default "RSA Encryption Lab CSE-4232".
+7. Note: ei RSA textbook RSA without padding, shudhu learning er jonno. Primes protibar random (secrets), tai protibar key/ciphertext alada hoy.
+ 
+PYTHON CODE:
+# Q8: RSA from scratch (character by character).
+# Primes are generated with the Miller-Rabin test (small 16-bit "teaching" primes so the
+# numbers stay readable). NOTE: textbook RSA without padding, for learning only.
+import secrets
+ 
+PLAINTEXT_DEFAULT = "RSA Encryption Lab CSE-4232"
+PRIME_BITS = 16
+ 
+ 
+def ask(prompt, default):
+    try:
+        v = input(f"{prompt} [default: {default}]: ")
+        return v if v.strip() else default
+    except EOFError:
+        print(f"(no input available, using default: {default})")
+        return default
+ 
+ 
+def mod_pow(base, exp, mod):
+    """Fast modular exponentiation (square and multiply)."""
+    result, base = 1, base % mod
+    while exp > 0:
+        if exp & 1:
+            result = (result * base) % mod
+        base = (base * base) % mod
+        exp >>= 1
+    return result
+ 
+ 
+def is_prime(n, rounds=20):
+    """Miller-Rabin primality test."""
+    if n < 2:
+        return False
+    for p in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29):
+        if n % p == 0:
+            return n == p
+    d, r = n - 1, 0
+    while d % 2 == 0:
+        d //= 2
+        r += 1
+    for _ in range(rounds):
+        a = 2 + secrets.randbelow(n - 3)
+        x = mod_pow(a, d, n)
+        if x in (1, n - 1):
+            continue
+        for _ in range(r - 1):
+            x = (x * x) % n
+            if x == n - 1:
+                break
+        else:
+            return False
+    return True
+ 
+ 
+def gen_prime(bits):
+    while True:
+        c = secrets.randbits(bits) | (1 << (bits - 1)) | 1
+        if is_prime(c):
+            return c
+ 
+ 
+def egcd(a, b):
+    """Extended Euclid: returns (g, x, y) with a*x + b*y = g."""
+    x0, y0, x1, y1 = 1, 0, 0, 1
+    while b:
+        q = a // b
+        a, b = b, a - q * b
+        x0, x1 = x1, x0 - q * x1
+        y0, y1 = y1, y0 - q * y1
+    return a, x0, y0
+ 
+ 
+def mod_inverse(e, phi):
+    g, x, _ = egcd(e, phi)
+    assert g == 1
+    return x % phi
+ 
+ 
+def gcd(a, b):
+    while b:
+        a, b = b, a % b
+    return a
+ 
+ 
+def generate_keys():
+    p = gen_prime(PRIME_BITS)
+    q = gen_prime(PRIME_BITS)
+    while q == p:
+        q = gen_prime(PRIME_BITS)
+    n = p * q
+    phi = (p - 1) * (q - 1)
+    e = 65537
+    while gcd(e, phi) != 1:      # phi is ~2^30 or more, so e stays below phi
+        e += 2
+    d = mod_inverse(e, phi)
+    assert (e * d) % phi == 1
+    return p, q, n, phi, e, d
+ 
+ 
+if __name__ == "__main__":
+    plaintext = ask("Enter plaintext", PLAINTEXT_DEFAULT)
+    p, q, n, phi, e, d = generate_keys()
+    assert all(ord(ch) < n for ch in plaintext)     # every character value must be < n
+    print(f"p = {p}, q = {q}")
+    print(f"n = p*q = {n}")
+    print(f"phi(n) = (p-1)(q-1) = {phi}")
+    print(f"Public key  (e, n): ({e}, {n})")
+    print(f"Private key (d, n): ({d}, {n})")
+    cipher = [mod_pow(ord(ch), e, n) for ch in plaintext]      # C = M^e mod n
+    print("Plaintext          :", plaintext)
+    print("Ciphertext numbers :", cipher)
+    recovered = ''.join(chr(mod_pow(c, d, n)) for c in cipher)  # M = C^d mod n
+    print("Recovered plaintext:", recovered)
+    assert recovered == plaintext
+    print("Decryption successful: original plaintext recovered")
+    print("Note: textbook RSA without padding, for learning only.")
+ 
+OUTPUT (from the real run):
+Enter plaintext [default: RSA Encryption Lab CSE-4232]: (no input available, using default: RSA Encryption Lab CSE-4232)
+p = 33073, q = 48571
+n = p*q = 1606388683
+phi(n) = (p-1)(q-1) = 1606307040
+Public key  (e, n): (65537, 1606388683)
+Private key (d, n): (1129736033, 1606388683)
+Plaintext          : RSA Encryption Lab CSE-4232
+Ciphertext numbers : [98393984, 474770160, 520839865, 1571577455, 740686652, 1123145898, 397094235, 317776456, 161125479, 34779796, 141909031, 1570219069, 752421680, 1123145898, 1571577455, 1464446898, 445860131, 122290228, 1571577455, 376328946, 474770160, 740686652, 914975915, 1342407698, 1203388647, 1138179255, 1203388647]
+Recovered plaintext: RSA Encryption Lab CSE-4232
+Decryption successful: original plaintext recovered
+Note: textbook RSA without padding, for learning only.
+ 
+EXPLANATION / VIVA NOTES:
+- Result: public/private key, ciphertext number list ar decrypted text print hoyeche; assert pass.
+- Keno kaj kore: e*d = 1 mod phi(n), tai (M^e)^d = M mod n (Euler's theorem).
+- Weakness: padding chhara deterministic (same character = same ciphertext, character by character e frequency analysis); choto prime sohoje factor kora jay. Real life e OAEP padding ar 2048-bit+ key lage.
+Viva:
+Q1. RSA er security kon problem er upor? -> Boro number n ke p, q e factor kora kothin.
+Q2. e keno phi er shathe coprime hote hobe? -> Noile d (inverse) thake na.
+Q3. Public key diye ki hoy, private key diye ki? -> Public key diye encrypt, private key diye decrypt.
+ 
+
+SHOB QUESTION THIK ACHE KI NA CHECK KORO
